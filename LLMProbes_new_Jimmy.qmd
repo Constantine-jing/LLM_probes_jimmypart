@@ -69,11 +69,13 @@ resources:
 
 <div class="toc-card">
 
-1. [Motivation](#motivation)  
-2. [Model Setup](#model-setup)  
-3. [Method](#method)  
-4. [Results](#results)  
-5. [Conclusion](#conclusion)
+1. [**Alain & Bengio (2016)** — Inventing the Probe](#the-black-box-problem)
+
+2. [**Gurnee & Tegmark (2024)** — LLMs Represent Space and Time](#from-vision-probes-to-llm-probes)
+
+3. [**Belinkov (2022)** — A Critical Look at Probing](#a-critical-look-at-probing-belinkov-2022)
+
+4. [**DINOv3** — Probing Vision Foundation Models](#from-nlp-to-vision-dinov3)
 
 </div>
 
@@ -1054,7 +1056,7 @@ inceptionViz = {
 }
 ```
 
-**The probe reveals:** The first 64 layers are **completely dead** — flat high error. The skip connection let the model bypass them entirely. Without probes, this failure would be invisible from the final loss alone.
+**The probe reveals:** The auxilliary heads are ahead of the main blocks slightly (Leading Training). Deeper layer gets improved first and shallower layer gets gradually improved backwards. 
 
 
 ## Practical Concerns {.smaller}
@@ -1225,7 +1227,6 @@ extensionViz = {
     "ResNet-101, ResNet-151, VGG-16, VGG-19",
     "RNNs and sequence models",
     "GANs and adversarial examples",
-    "Actively discouraging linear separability",
   ];
   futures.forEach((f,i) => {
     svg.append("text").attr("x",W/2).attr("y",295+i*20)
@@ -1907,10 +1908,11 @@ promptViz = {
 
 **What they tested:**
 
-- **empty:** just the headline text
+- **empty_w_period:** just the headline text + "."
 - **empty_wo_period:** headline without period, last token
 - **when_w_period:** "When was this published?" + headline + "."
 - **when_wo_period:** "When was this published?" + headline
+- **random:** 10 random tokens prepended + headline
 
 **What this suggests:**
 
@@ -1942,7 +1944,7 @@ periodViz = {
   const prompts = [
     {label:"when + period", r2:0.72, token:"probe on '.'"},
     {label:"empty + period", r2:0.70, token:"probe on '.'"},
-    {label:"empty", r2:0.65, token:"probe on last word"},
+    {label:"empty (no period)", r2:0.65, token:"probe on last word"},
     {label:"when (no period)", r2:0.62, token:"probe on last word"},
     {label:"random", r2:0.42, token:"probe on last word"},
   ];
@@ -3286,11 +3288,11 @@ frameworkViz = {
     {from:150, to:290, label:"intervene"},
   ];
 
-  svg.append("line").attr("x1",390).attr("y1",255).attr("x2",500).attr("y2",220)
+  svg.append("line").attr("x1",310).attr("y1",255).attr("x2",490).attr("y2",220)
     .attr("stroke",MZdkGold).attr("stroke-width",1.5).attr("stroke-dasharray","5,3");
-  svg.append("line").attr("x1",390).attr("y1",255).attr("x2",500).attr("y2",255)
+  svg.append("line").attr("x1",310).attr("y1",255).attr("x2",490).attr("y2",255)
     .attr("stroke",MZdkGold).attr("stroke-width",1.5).attr("stroke-dasharray","5,3");
-  svg.append("line").attr("x1",210).attr("y1",150).attr("x2",500).attr("y2",290)
+  svg.append("line").attr("x1",330).attr("y1",150).attr("x2",490).attr("y2",290)
     .attr("stroke","#8e44ad").attr("stroke-width",1.5).attr("stroke-dasharray","5,3");
 
   // Bottom summary
@@ -3375,7 +3377,7 @@ selectivityViz = {
     {label:"Bad Probe (Low Selectivity)", y0:195, real:0.88, control:0.82, good:false},
   ];
 
-  const bx0 = 140, bx1 = W-30;
+  const bx0 = 140, bx1 = W - 80;
   const barH = 26;
   const xS = d3.scaleLinear().domain([0,1]).range([bx0, bx1]);
 
@@ -3529,13 +3531,14 @@ classifierViz = {
   // Labels
   svg.append("text").attr("x",xS(0.85)).attr("y",yS(0.83)-10)
     .attr("font-size",9).attr("fill",MZdkGold).attr("font-weight",600).text("Real structure");
-  svg.append("text").attr("x",xS(0.85)).attr("y",yS(0.78)+14)
+  svg.append("text").attr("x",xS(0.85)).attr("y",yS(0.55)+14)
     .attr("font-size",9).attr("fill",MZgray).attr("font-weight",600).text("Memorization risk");
 
   // Sweet spot
-  svg.append("circle").attr("cx",xS(0.2)).attr("cy",yS(0.65)).attr("r",8)
+  const sweetIdx = Math.floor(0.2 * (nPts-1));
+  svg.append("circle").attr("cx",realPts[sweetIdx][0]).attr("cy",realPts[sweetIdx][1]).attr("r",8)
     .attr("fill","none").attr("stroke","#2d8a4e").attr("stroke-width",2);
-  svg.append("text").attr("x",xS(0.2)).attr("y",yS(0.65)+22)
+  svg.append("text").attr("x",xS(0.2)).attr("y",yS(0.65)+18)
     .attr("text-anchor","middle").attr("font-size",8).attr("fill","#2d8a4e").attr("font-weight",600)
     .text("Sweet spot: linear probe");
 
@@ -3602,6 +3605,7 @@ causalViz = {
   const W = 440, H = 340;
   const MZgold = "#F1B82D", MZblack = "#000000", MZdkGold = "#C4972A";
   const MZltGray = "#F5F2EB", MZgray = "#4A4A4A";
+  const red = "#c0392b", green = "#2d8a4e";
 
   const svg = d3.create("svg")
     .attr("viewBox",`0 0 ${W} ${H}`)
@@ -3615,69 +3619,94 @@ causalViz = {
     .attr("text-anchor","middle").attr("font-size",12).attr("fill",MZblack).attr("font-weight",700)
     .text("From Correlation to Causation");
 
-  // Left side: standard probing (correlational)
+  // === LEFT SIDE: Correlational ===
   const lx = 120, ly = 90;
+
+  // Model f box
   svg.append("rect").attr("x",lx-50).attr("y",ly-18).attr("width",100).attr("height",36).attr("rx",6)
     .attr("fill",MZblack).attr("stroke",MZgold);
   svg.append("text").attr("x",lx).attr("y",ly+1).attr("text-anchor","middle")
     .attr("dominant-baseline","middle").attr("fill",MZgold).attr("font-size",10).attr("font-weight",600)
     .text("Model f");
 
+  // Probe g box
   svg.append("rect").attr("x",lx-50).attr("y",ly+50).attr("width",100).attr("height",36).attr("rx",6)
     .attr("fill",MZgold).attr("stroke",MZdkGold);
   svg.append("text").attr("x",lx).attr("y",ly+69).attr("text-anchor","middle")
     .attr("dominant-baseline","middle").attr("fill",MZblack).attr("font-size",10).attr("font-weight",600)
     .text("Probe g");
 
-  svg.append("line").attr("x1",lx).attr("y1",ly+18).attr("x2",lx).attr("y2",ly+50)
-    .attr("stroke",MZdkGold).attr("stroke-width",1.5);
-  svg.append("text").attr("x",lx+55).attr("y",ly+35)
-    .attr("font-size",8).attr("fill",MZgray).text("reads f_l(x)");
+  // Red arrow: Model f → Probe g (observation only)
+  svg.append("line").attr("x1",lx).attr("y1",ly+18).attr("x2",lx).attr("y2",ly+46)
+    .attr("stroke",red).attr("stroke-width",2);
+  svg.append("polygon")
+    .attr("points",`${lx-5},${ly+42} ${lx+5},${ly+42} ${lx},${ly+50}`)
+    .attr("fill",red);
+  svg.append("text").attr("x",lx+10).attr("y",ly+35)
+    .attr("font-size",8).attr("fill",red).attr("font-weight",600).text("reads f_l(x)");
 
+  // Labels
   svg.append("text").attr("x",lx).attr("y",ly+110).attr("text-anchor","middle")
     .attr("font-size",9).attr("fill",MZgray).text("Observes only");
   svg.append("text").attr("x",lx).attr("y",ly+125).attr("text-anchor","middle")
-    .attr("font-size",10).attr("fill","#c0392b").attr("font-weight",600).text("Correlation");
+    .attr("font-size",10).attr("fill",red).attr("font-weight",600).text("Correlation");
 
-  // Right side: intervention (causal)
+  // === RIGHT SIDE: Causal ===
   const rx = 330, ry = 90;
+
+  // Model f box
   svg.append("rect").attr("x",rx-50).attr("y",ry-18).attr("width",100).attr("height",36).attr("rx",6)
     .attr("fill",MZblack).attr("stroke",MZgold);
   svg.append("text").attr("x",rx).attr("y",ry+1).attr("text-anchor","middle")
     .attr("dominant-baseline","middle").attr("fill",MZgold).attr("font-size",10).attr("font-weight",600)
     .text("Model f");
 
+  // Probe g box
   svg.append("rect").attr("x",rx-50).attr("y",ry+50).attr("width",100).attr("height",36).attr("rx",6)
     .attr("fill",MZgold).attr("stroke",MZdkGold);
   svg.append("text").attr("x",rx).attr("y",ry+69).attr("text-anchor","middle")
     .attr("dominant-baseline","middle").attr("fill",MZblack).attr("font-size",10).attr("font-weight",600)
     .text("Probe g");
 
-  // Intervention arrow (modifies model)
-  svg.append("line").attr("x1",rx).attr("y1",ry+86).attr("x2",rx).attr("y2",ry+18)
-    .attr("stroke","#8e44ad").attr("stroke-width",2.5);
+  // Arrow 1 (down): Model f → Probe g (same read as left side)
+  const downX = rx - 15;
+  svg.append("line").attr("x1",downX).attr("y1",ry+18).attr("x2",downX).attr("y2",ry+46)
+    .attr("stroke",MZdkGold).attr("stroke-width",2);
   svg.append("polygon")
-    .attr("points",`${rx-5},${ry+22} ${rx+5},${ry+22} ${rx},${ry+18}`)
-    .attr("fill","#8e44ad");
-  svg.append("text").attr("x",rx+58).attr("y",ry+55)
-    .attr("font-size",8).attr("fill","#8e44ad").attr("font-weight",600).text("modifies f̃_l(x)");
+    .attr("points",`${downX-5},${ry+42} ${downX+5},${ry+42} ${downX},${ry+50}`)
+    .attr("fill",MZdkGold);
 
+  // Arrow 2 (up): Probe g → Model f (intervention)
+  const upX = rx + 15;
+  svg.append("line").attr("x1",upX).attr("y1",ry+50).attr("x2",upX).attr("y2",ry+22)
+    .attr("stroke",green).attr("stroke-width",2.5);
+  svg.append("polygon")
+    .attr("points",`${upX-5},${ry+22} ${upX+5},${ry+22} ${upX},${ry+18}`)
+    .attr("fill",green);
+
+  // Labels for right arrows
+  svg.append("text").attr("x",downX-8).attr("y",ry+35)
+    .attr("text-anchor","end").attr("font-size",8).attr("fill",MZdkGold).text("reads f_l(x)");
+  svg.append("text").attr("x",upX+8).attr("y",ry+35)
+    .attr("font-size",8).attr("fill",green).attr("font-weight",600).text("modifies f̃_l(x)");
+
+  // Labels
   svg.append("text").attr("x",rx).attr("y",ry+110).attr("text-anchor","middle")
     .attr("font-size",9).attr("fill",MZgray).text("Intervenes & measures");
   svg.append("text").attr("x",rx).attr("y",ry+125).attr("text-anchor","middle")
-    .attr("font-size",10).attr("fill","#2d8a4e").attr("font-weight",600).text("Causation");
+    .attr("font-size",10).attr("fill",green).attr("font-weight",600).text("Causation");
 
-  // Arrow between sides
-  svg.append("line").attr("x1",190).attr("y1",160).attr("x2",260).attr("y2",160)
+  // === UPGRADE ARROW between sides ===
+  svg.append("line").attr("x1",190).attr("y1",160).attr("x2",258).attr("y2",160)
     .attr("stroke",MZdkGold).attr("stroke-width",2);
   svg.append("polygon")
-    .attr("points","256,155 256,165 265,160")
+    .attr("points","255,155 255,165 265,160")
     .attr("fill",MZdkGold);
   svg.append("text").attr("x",225).attr("y",150)
     .attr("text-anchor","middle").attr("font-size",8).attr("fill",MZdkGold).attr("font-weight",600)
     .text("upgrade");
 
-  // Bottom: Gurnee & Tegmark connection
+  // === BOTTOM: Gurnee & Tegmark ===
   svg.append("rect").attr("x",60).attr("y",265).attr("width",320).attr("height",50).attr("rx",8)
     .attr("fill","rgba(253,183,25,0.12)").attr("stroke",MZdkGold);
   svg.append("text").attr("x",W/2).attr("y",283)
@@ -3855,16 +3884,19 @@ predefinedViz = {
     .attr("fill",MZblack).attr("opacity",0.08);
 
   // Spotlight cone
-  svg.append("ellipse").attr("cx",cx).attr("cy",cy+20).attr("rx",100).attr("ry",60)
-    .attr("fill",MZgold).attr("opacity",0.2);
+  // Center of the dark rectangle
+  const ellipseY = 45 + 180/2; // = 135
 
+  svg.append("ellipse").attr("cx",cx).attr("cy",ellipseY).attr("rx",100).attr("ry",60)
+    .attr("fill",MZgold).attr("opacity",0.2);
+  
   // Properties inside the light (known)
   const known = ["POS tags","Syntax","Sentiment","Number","Tense"];
   known.forEach((p,i) => {
     const angle = (i / known.length) * Math.PI * 2 - Math.PI/2;
     const r = 30 + (i%2)*25;
     const x = cx + r * Math.cos(angle);
-    const y = cy + 15 + r * 0.6 * Math.sin(angle);
+    const y = ellipseY + r * 0.6 * Math.sin(angle);
     svg.append("rect").attr("x",x-30).attr("y",y-9).attr("width",60).attr("height",18).attr("rx",9)
       .attr("fill",MZgold).attr("opacity",0.3).attr("stroke",MZdkGold);
     svg.append("text").attr("x",x).attr("y",y+1)
@@ -3886,7 +3918,7 @@ predefinedViz = {
   // Probe = flashlight
   svg.append("text").attr("x",cx).attr("y",50)
     .attr("text-anchor","middle").attr("font-size",18).text("🔦");
-  svg.append("text").attr("x",cx).attr("y",42)
+  svg.append("text").attr("x",cx).attr("y",35)
     .attr("text-anchor","middle").attr("font-size",8).attr("fill",MZdkGold).attr("font-weight",600)
     .text("Probe");
 
@@ -4128,8 +4160,9 @@ Everything so far — Alain & Bengio, Gurnee & Tegmark, Belinkov — focused on 
 
 **DINOv3** (2025) is a self-supervised Vision Transformer:
 
-- **7 billion parameters** (ViT-7B/16)
+- **7 billion parameters** (ViT-7B/16, actual count: 6.7B)
 - Trained with **no labels** — purely self-supervised (DINO + iBOT losses)
+- Data: curated web images + ImageNet (no annotations used, but data curation is sophisticated)
 - Learns both **global** (CLS token) and **dense** (patch tokens) features
 
 **The probing connection:**
@@ -4324,7 +4357,7 @@ trainingViz = {
 
   const models = [
     {name:"DINOv2", params:"1.1B", layers:40, dim:1536, patch:14, color:MZgray},
-    {name:"DINOv3", params:"7.1B", layers:44, dim:4096, patch:16, color:MZgold},
+    {name:"DINOv3", params:"6.7B", layers:40, dim:4096, patch:16, color:MZgold},
   ];
 
   const cols = ["Model","Params","Layers","Dim","Patch"];
@@ -4346,7 +4379,7 @@ trainingViz = {
 
   svg.append("text").attr("x",W/2).attr("y",305)
     .attr("text-anchor","middle").attr("font-size",9).attr("fill",MZgray)
-    .text("6.5× more parameters, trained on curated web images — no labels at any point.");
+    .text("6× more parameters, trained on curated web images — no labels used at any point.");
 
   // Animated training progress
   const progY = 325;
@@ -4586,6 +4619,270 @@ beyondDenseViz = {
   svg.append("text").attr("x",W/2).attr("y",305)
     .attr("text-anchor","middle").attr("font-size",9).attr("fill",MZdkGold).attr("font-weight",600)
     .text("linear classifiers to non-parametric methods (addressing Belinkov's concerns!)");
+
+  return svg.node();
+}
+```
+
+:::
+:::
+
+
+## Seeing the Features: PCA Visualization {.smaller}
+
+One of DINOv3's most striking results: projecting dense patch features to 3D via PCA and mapping to RGB reveals **dramatically sharper** features than any competitor.
+
+::: {.columns}
+::: {.column width="50%"}
+
+**Method:** Take the frozen patch outputs (80×60 feature map), apply PCA to reduce to 3 dimensions, map to RGB.
+
+**What the visualizations show:**
+
+- **SigLIP 2 / PEspatial:** Noisy, fragmented feature maps — objects and boundaries are poorly defined
+- **DINOv2:** Better structure, but still contains noise and blurring
+- **DINOv3:** Crisp, semantically coherent regions — objects are clearly segmented, boundaries are sharp
+
+**Why this matters for probing:**
+
+If features are this well-organized spatially, it's no surprise a **linear** probe can predict segmentation masks. The features are already doing most of the work — the probe just reads them off.
+
+This is exactly what Alain & Bengio predicted: deeper, better models produce more linearly separable features.
+
+:::
+::: {.column width="50%"}
+
+```{ojs}
+//| echo: false
+pcaQualViz = {
+  const W = 440, H = 340;
+  const MZgold = "#F1B82D", MZblack = "#000000", MZdkGold = "#C4972A";
+  const MZltGray = "#F5F2EB", MZgray = "#4A4A4A";
+
+  const svg = d3.create("svg")
+    .attr("viewBox",`0 0 ${W} ${H}`)
+    .style("width","100%").style("max-width",`${W}px`)
+    .style("font-family","system-ui, sans-serif");
+
+  svg.append("rect").attr("width",W).attr("height",H)
+    .attr("rx",10).attr("fill",MZltGray).attr("stroke",MZdkGold);
+
+  svg.append("text").attr("x",W/2).attr("y",22)
+    .attr("text-anchor","middle").attr("font-size",12).attr("fill",MZblack).attr("font-weight",700)
+    .text("PCA Feature Quality (Figure 13 schematic)");
+
+  // Simulate feature quality as grid sharpness
+  const models = [
+    {name:"SigLIP 2", quality:0.15, y:55},
+    {name:"PEspatial", quality:0.25, y:115},
+    {name:"DINOv2", quality:0.55, y:175},
+    {name:"DINOv3", quality:0.95, y:235},
+  ];
+
+  function randn(){ let u=0,v=0; while(!u) u=Math.random(); while(!v) v=Math.random(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+
+  // Seed the RNG for consistency
+  let seed = 42;
+  function seededRandom(){ seed=(seed*16807)%2147483647; return (seed-1)/2147483646; }
+
+  models.forEach((m,mi) => {
+    // Model label
+    svg.append("text").attr("x",80).attr("y",m.y+17).attr("text-anchor","end")
+      .attr("font-size",9).attr("fill", mi===3 ? MZgold : MZblack)
+      .attr("font-weight", mi===3 ? 700 : 400).text(m.name);
+
+    // Simulated PCA grid (8x4 patches)
+    const gridX = 95, gridW = 240, gridH = 40;
+    const nx = 16, ny = 4;
+    const cellW = gridW/nx, cellH = gridH/ny;
+
+    // Generate "scene" — left half one color, right half another, with noise based on quality
+    for(let ix=0;ix<nx;ix++){
+      for(let iy=0;iy<ny;iy++){
+        const isLeft = ix < nx*0.45;
+        const isRight = ix > nx*0.55;
+        const isBorder = !isLeft && !isRight;
+
+        let r, g, b;
+        if(isLeft){
+          r = 180; g = 60; b = 60; // red-ish object
+        } else if(isRight){
+          r = 60; g = 120; b = 180; // blue-ish background
+        } else {
+          // border — sharper models show cleaner transition
+          const blend = m.quality;
+          r = 120; g = 90; b = 120;
+        }
+
+        // Add noise inversely proportional to quality
+        const noise = (1 - m.quality) * 80;
+        r = Math.max(0,Math.min(255, r + (seededRandom()-0.5)*noise*2));
+        g = Math.max(0,Math.min(255, g + (seededRandom()-0.5)*noise*2));
+        b = Math.max(0,Math.min(255, b + (seededRandom()-0.5)*noise*2));
+
+        svg.append("rect")
+          .attr("x", gridX + ix*cellW)
+          .attr("y", m.y + iy*cellH - 5)
+          .attr("width", cellW-0.5).attr("height", cellH-0.5)
+          .attr("fill", `rgb(${Math.round(r)},${Math.round(g)},${Math.round(b)})`);
+      }
+    }
+
+    // Quality bar
+    const barX = 350, barW = 60;
+    svg.append("rect").attr("x",barX).attr("y",m.y+5).attr("width",barW).attr("height",14).attr("rx",3)
+      .attr("fill","#eee");
+    svg.append("rect").attr("x",barX).attr("y",m.y+5).attr("width",barW*m.quality).attr("height",14).attr("rx",3)
+      .attr("fill", mi===3 ? MZgold : MZgray);
+    svg.append("text").attr("x",barX+barW+6).attr("y",m.y+13)
+      .attr("font-size",7).attr("fill",MZgray).text(mi===3 ? "Best" : "");
+  });
+
+  svg.append("text").attr("x",380).attr("y",50)
+    .attr("text-anchor","middle").attr("font-size",8).attr("fill",MZgray).text("Sharpness");
+
+  svg.append("text").attr("x",W/2).attr("y",295)
+    .attr("text-anchor","middle").attr("font-size",9).attr("fill",MZblack).attr("font-weight",600)
+    .text("DINOv3 features are sharper, less noisy, semantically coherent");
+
+  svg.append("text").attr("x",W/2).attr("y",315)
+    .attr("text-anchor","middle").attr("font-size",8).attr("fill",MZgray)
+    .text("(See Figure 13 in paper for real PCA visualizations — the difference is dramatic)");
+
+  return svg.node();
+}
+```
+
+:::
+:::
+
+
+## Object Discovery & Tracking: Parameter-Free Probing {.smaller}
+
+DINOv3 excels on tasks requiring **no learned probes at all** — just comparing raw patch vectors. This directly addresses Belinkov's concern about probe complexity.
+
+::: {.columns}
+::: {.column width="50%"}
+
+**Unsupervised object discovery (TokenCut):**
+
+No annotations, no training — just graph partitioning on patch feature similarities.
+
+| Method | VOC07 | VOC12 | COCO |
+|--------|-------|-------|------|
+| SigLIPv2 | 20.5 | 24.7 | 18.6 |
+| DINOv2 | 55.6 | 60.4 | 45.4 |
+| **DINOv3** | **66.1** | **69.5** | **55.1** |
+
+**Video tracking (DAVIS):**
+
+Propagate masks by matching patch features across frames — no fine-tuning on video.
+
+DINOv3 achieves **83.3 $\mathcal{J}\&\mathcal{F}$** on DAVIS-L — 6.7 points above DINOv2.
+
+**Connection to Belinkov:**
+
+These are **parameter-free probes** — no learned classifier $g$, so no risk of the probe memorizing. The structure is genuinely in the features.
+
+:::
+::: {.column width="50%"}
+
+```{ojs}
+//| echo: false
+trackingViz = {
+  const W = 440, H = 340;
+  const MZgold = "#F1B82D", MZblack = "#000000", MZdkGold = "#C4972A";
+  const MZltGray = "#F5F2EB", MZgray = "#4A4A4A";
+
+  const svg = d3.create("svg")
+    .attr("viewBox",`0 0 ${W} ${H}`)
+    .style("width","100%").style("max-width",`${W}px`)
+    .style("font-family","system-ui, sans-serif");
+
+  svg.append("rect").attr("width",W).attr("height",H)
+    .attr("rx",10).attr("fill",MZltGray).attr("stroke",MZdkGold);
+
+  svg.append("text").attr("x",W/2).attr("y",22)
+    .attr("text-anchor","middle").attr("font-size",12).attr("fill",MZblack).attr("font-weight",700)
+    .text("No Probe Needed — Just Compare Patches");
+
+  // Show 3 frames with patches being matched
+  const frames = [
+    {x:70, label:"Frame 1"},
+    {x:220, label:"Frame 5"},
+    {x:370, label:"Frame 10"},
+  ];
+
+  frames.forEach((f,fi) => {
+    // Frame box
+    svg.append("rect").attr("x",f.x-50).attr("y",55).attr("width",100).attr("height",70).attr("rx",4)
+      .attr("fill","white").attr("stroke",MZdkGold);
+    svg.append("text").attr("x",f.x).attr("y",50)
+      .attr("text-anchor","middle").attr("font-size",8).attr("fill",MZgray).text(f.label);
+
+    // Patch grid (5x3)
+    for(let px=0;px<5;px++){
+      for(let py=0;py<3;py++){
+        const isObject = (px>=1 && px<=3 && py>=0 && py<=1);
+        svg.append("rect")
+          .attr("x", f.x-45+px*18)
+          .attr("y", 60+py*20)
+          .attr("width",16).attr("height",18)
+          .attr("rx",1)
+          .attr("fill", isObject ? MZgold : "#ddd")
+          .attr("opacity", isObject ? 0.7 : 0.3);
+      }
+    }
+  });
+
+  // Matching arrows between frames
+  for(let fi=0;fi<2;fi++){
+    const x1 = frames[fi].x + 50;
+    const x2 = frames[fi+1].x - 50;
+    svg.append("line").attr("x1",x1).attr("y1",90).attr("x2",x2).attr("y2",90)
+      .attr("stroke",MZgold).attr("stroke-width",1.5).attr("stroke-dasharray","4,3");
+    svg.append("text").attr("x",(x1+x2)/2).attr("y",85)
+      .attr("text-anchor","middle").attr("font-size",7).attr("fill",MZdkGold).text("cosine sim");
+  }
+
+  // DAVIS results bar chart
+  svg.append("text").attr("x",W/2).attr("y",155)
+    .attr("text-anchor","middle").attr("font-size",11).attr("fill",MZblack).attr("font-weight",700)
+    .text("Video Tracking: DAVIS-L (J&F ↑)");
+
+  const trackData = [
+    {model:"SigLIPv2", jf:60.2, color:"#aaa"},
+    {model:"PEspatial", jf:70.8, color:"#bbb"},
+    {model:"DINOv2", jf:76.6, color:MZdkGold},
+    {model:"DINOv3", jf:83.3, color:MZgold},
+  ];
+
+  const bx0 = 100, bx1 = W-30;
+  const by0 = 170, barH = 22, barGap = 30;
+  const xS = d3.scaleLinear().domain([0, 90]).range([bx0, bx1]);
+
+  trackData.forEach((d,i) => {
+    const y = by0 + i*barGap;
+    const w = xS(d.jf) - bx0;
+
+    svg.append("rect").attr("x",bx0).attr("y",y).attr("width",w).attr("height",barH).attr("rx",3)
+      .attr("fill",d.color).attr("opacity", d.model==="DINOv3" ? 1 : 0.7);
+
+    svg.append("text").attr("x",bx0-6).attr("y",y+barH/2+1).attr("text-anchor","end")
+      .attr("dominant-baseline","middle").attr("font-size",8).attr("fill",MZblack).text(d.model);
+
+    svg.append("text").attr("x",bx0+w+6).attr("y",y+barH/2+1)
+      .attr("dominant-baseline","middle").attr("font-size",9)
+      .attr("fill", d.model==="DINOv3" ? MZdkGold : MZgray).attr("font-weight",600)
+      .text(d.jf.toFixed(1));
+  });
+
+  // Bottom note connecting to Belinkov
+  svg.append("rect").attr("x",40).attr("y",300).attr("width",W-80).attr("height",28).attr("rx",6)
+    .attr("fill","rgba(253,183,25,0.12)").attr("stroke",MZdkGold);
+  svg.append("text").attr("x",W/2).attr("y",317)
+    .attr("text-anchor","middle").attr("font-size",8).attr("fill",MZblack)
+    .text("No classifier g learned → avoids Belinkov's concerns about probe complexity entirely");
 
   return svg.node();
 }
